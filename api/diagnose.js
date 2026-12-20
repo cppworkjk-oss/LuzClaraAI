@@ -1,17 +1,6 @@
-import { askClaudeJSON, handler, badInput } from "./_lib/claude.js";
-import { DIAGNOSE_SYSTEM, DIAGNOSE_SCHEMA } from "./_lib/prompts.js";
+import { askClaudeJSON, handler } from "./_lib/claude.js";
+import { TAREAS } from "./_lib/nucleo.js";
 
-// Recibe el análisis YA calculado en el navegador y solo pide a Claude la redacción.
-export default handler(async ({ analisis }) => {
-  if (!analisis || typeof analisis !== "object") throw badInput("Falta el análisis.");
-  const payload = JSON.stringify(analisis).slice(0, 12000);
-
-  const data = await askClaudeJSON({
-    system: DIAGNOSE_SYSTEM,
-    effort: "medium",
-    maxTokens: 6000,
-    schema: DIAGNOSE_SCHEMA,
-    content: `Datos del análisis (calculados en código, no los modifiques):\n<analisis>\n${payload}\n</analisis>`,
-  });
-  return data;
-});
+// La lógica de la tarea está en api/_lib/nucleo.js, compartida con la Edge Function de Netlify.
+const tarea = TAREAS.diagnose;
+export default handler(async (body) => tarea.terminar(await askClaudeJSON(tarea.preparar(body))));

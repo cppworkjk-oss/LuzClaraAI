@@ -25,6 +25,12 @@ async function post(path, body, { timeoutMs = 125000 } = {}) {
       err.code = data?.code || `HTTP_${res.status}`;
       throw err;
     }
+    // Respuesta vacía o cortada a mitad (por ejemplo, si la plataforma cerró la conexión).
+    if (!data || typeof data !== "object") {
+      const err = new Error("La conexión se cortó antes de recibir la respuesta. Vuelve a intentarlo.");
+      err.code = "CORTADA";
+      throw err;
+    }
     return data;
   } catch (error) {
     if (error.name === "AbortError") {

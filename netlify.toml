@@ -3,8 +3,6 @@
   command = "npm run build"
   publish = "dist"
 
-# Las funciones de /api viven en api/ (mismo código que Vercel) y se exponen
-# en Netlify desde netlify/functions, cada una con su ruta /api/<nombre>.
-[functions]
-  directory = "netlify/functions"
-  node_bundler = "esbuild"
+# Las rutas /api/* las atiende la Edge Function netlify/edge-functions/api.js
+# (ruta declarada en su config). En Netlify una función normal se corta a los ~30 s;
+# la Edge Function responde en streaming y aguanta lo que tarde la IA.

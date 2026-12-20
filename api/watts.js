@@ -1,17 +1,6 @@
-import { askClaudeJSON, handler, badInput, cleanText } from "./_lib/claude.js";
-import { WATTS_SYSTEM, WATTS_SCHEMA } from "./_lib/prompts.js";
+import { askClaudeJSON, handler } from "./_lib/claude.js";
+import { TAREAS } from "./_lib/nucleo.js";
 
-export default handler(async ({ nombre, servicio }) => {
-  const name = cleanText(nombre, 80);
-  if (!name) throw badInput("Escribe el nombre del aparato primero.");
-  const service = servicio === "agua" ? "agua" : "luz";
-
-  const data = await askClaudeJSON({
-    system: WATTS_SYSTEM,
-    effort: "low",
-    maxTokens: 2000,
-    schema: WATTS_SCHEMA,
-    content: `Servicio: ${service.toUpperCase()}\nAparato: <aparato>${name}</aparato>`,
-  });
-  return data;
-});
+// La lógica de la tarea está en api/_lib/nucleo.js, compartida con la Edge Function de Netlify.
+const tarea = TAREAS.watts;
+export default handler(async (body) => tarea.terminar(await askClaudeJSON(tarea.preparar(body))));

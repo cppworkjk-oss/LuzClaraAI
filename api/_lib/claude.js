@@ -1,6 +1,9 @@
 // Cliente de Claude compartido por todas las funciones serverless.
 // La API key vive SOLO en el servidor (variable de entorno ANTHROPIC_API_KEY).
 import Anthropic from "@anthropic-ai/sdk";
+import { instruccionJSON, extraerJSON, ajustarAlEsquema } from "./nucleo.js";
+
+export { badInput, cleanText, extraerJSON, ajustarAlEsquema } from "./nucleo.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 // Pasarela opcional (por ejemplo, la que da el docente). Vacía = API oficial de Anthropic.
@@ -8,10 +11,9 @@ const BASE_URL = (process.env.LUZCLARA_ANTHROPIC_BASE_URL || process.env.ANTHROP
 // Tope de espera hasta que la IA empiece a responder, por intento.
 const TIEMPO_LIMITE = Number(process.env.LUZCLARA_TIEMPO_LIMITE_MS) || 55_000;
 // Tope total de la llamada, con la respuesta en curso incluida. Debe quedar por debajo
-// del tiempo máximo de la función: 120 s en Vercel (vercel.json) y 60 s en Netlify, donde la
-// respuesta va en streaming (ver api/_lib/netlify.js); se deja margen para enviar el JSON.
-const EN_NETLIFY = () => typeof globalThis.Netlify !== "undefined" || process.env.NETLIFY === "true";
-const tiempoTotal = () => Math.min(Number(process.env.LUZCLARA_TIEMPO_TOTAL_MS) || 110_000, EN_NETLIFY() ? 50_000 : Infinity);
+// del tiempo máximo de la función en Vercel (120 s, vercel.json). En Netlify se usa la
+// Edge Function de netlify/edge-functions/api.js, que no pasa por aquí.
+const tiempoTotal = () => Number(process.env.LUZCLARA_TIEMPO_TOTAL_MS) || 110_000;
 // Con pasarela, el esquema también va escrito en el prompt y el JSON se valida en código,
 // porque algunas pasarelas ignoran las salidas estructuradas.
 const MODO_COMPATIBLE = !!BASE_URL || process.env.LUZCLARA_MODO_COMPATIBLE === "true";
@@ -89,63 +91,6 @@ export async function askClaudeJSON({ system, content, schema, effort = "medium"
   }
 }
 
-function instruccionJSON(schema) {
-  return `Formato de salida, obligatorio: responde SOLO con un objeto JSON válido que cumpla este JSON Schema. Sin texto antes ni después, sin bloques de código.\n${JSON.stringify(schema)}`;
-}
-
-/** Saca el objeto JSON del texto, aunque venga con bloques de código o texto alrededor. */
-export function extraerJSON(text) {
-  const limpio = String(text || "").replace(/```(?:json)?/gi, "").trim();
-  try {
-    return JSON.parse(limpio);
-  } catch {
-    const a = limpio.indexOf("{");
-    const b = limpio.lastIndexOf("}");
-    if (a === -1 || b <= a) return null;
-    try {
-      return JSON.parse(limpio.slice(a, b + 1));
-    } catch {
-      return null;
-    }
-  }
-}
-
-/** Ajusta un valor al esquema: completa campos faltantes y corrige tipos y enums. */
-export function ajustarAlEsquema(schema, valor) {
-  if (schema.anyOf) {
-    const admiteNull = schema.anyOf.some((s) => s.type === "null");
-    if (valor === null || valor === undefined || valor === "") return admiteNull ? null : ajustarAlEsquema(schema.anyOf[0], valor);
-    const base = schema.anyOf.find((s) => s.type !== "null");
-    const r = ajustarAlEsquema(base, valor);
-    return admiteNull && (base.type === "number" || base.type === "integer") && r === 0 && Number(valor) !== 0 ? null : r;
-  }
-  switch (schema.type) {
-    case "object": {
-      const v = valor && typeof valor === "object" && !Array.isArray(valor) ? valor : {};
-      const out = {};
-      for (const [k, sub] of Object.entries(schema.properties || {})) out[k] = ajustarAlEsquema(sub, v[k]);
-      return out;
-    }
-    case "array":
-      return Array.isArray(valor) ? valor.map((x) => ajustarAlEsquema(schema.items, x)) : [];
-    case "number":
-    case "integer": {
-      const nVal = typeof valor === "string" ? Number(valor.replace(/[^\d.-]/g, "")) : Number(valor);
-      if (!Number.isFinite(nVal) || valor === null || valor === undefined) return 0;
-      return schema.type === "integer" ? Math.round(nVal) : nVal;
-    }
-    case "boolean":
-      return valor === true || valor === "true";
-    case "string": {
-      const s = valor === null || valor === undefined ? "" : String(valor);
-      if (schema.enum && !schema.enum.includes(s)) return schema.enum.includes("desconocido") ? "desconocido" : schema.enum[0];
-      return s;
-    }
-    default:
-      return valor ?? null;
-  }
-}
-
 function toFriendlyError(error) {
   console.error("[luzclara] causa:", error?.constructor?.name, error?.status || "", String(error?.message || "").slice(0, 300), error?.cause?.code || error?.cause?.message || "");
   const wrap = (status, code, message) => Object.assign(new Error(message), { status, code });
@@ -191,13 +136,4 @@ export function handler(fn) {
       });
     }
   };
-}
-
-export function badInput(message) {
-  return Object.assign(new Error(message), { status: 400, code: "BAD_INPUT" });
-}
-
-/** Limpia texto libre del usuario antes de ponerlo en un prompt. */
-export function cleanText(value, max = 200) {
-  return String(value ?? "").replace(/[<>]/g, "").replace(/\s+/g, " ").trim().slice(0, max);
 }

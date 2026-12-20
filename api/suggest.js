@@ -1,17 +1,6 @@
-import { askClaudeJSON, handler, badInput, cleanText } from "./_lib/claude.js";
-import { SUGGEST_SYSTEM, SUGGEST_SCHEMA } from "./_lib/prompts.js";
+import { askClaudeJSON, handler } from "./_lib/claude.js";
+import { TAREAS } from "./_lib/nucleo.js";
 
-export default handler(async ({ lugar, servicio, mes }) => {
-  const place = cleanText(lugar, 160);
-  if (!place) throw badInput("Escribe qué tipo de lugar es.");
-  const service = servicio === "agua" ? "agua" : "luz";
-
-  const data = await askClaudeJSON({
-    system: SUGGEST_SYSTEM,
-    effort: "low",
-    maxTokens: 4000,
-    schema: SUGGEST_SCHEMA,
-    content: `Servicio: ${service.toUpperCase()}\nMes facturado: ${cleanText(mes, 40) || "no indicado"}\nTipo de lugar: <lugar>${place}</lugar>`,
-  });
-  return { aparatos: (data.aparatos || []).slice(0, 14) };
-});
+// La lógica de la tarea está en api/_lib/nucleo.js, compartida con la Edge Function de Netlify.
+const tarea = TAREAS.suggest;
+export default handler(async (body) => tarea.terminar(await askClaudeJSON(tarea.preparar(body))));

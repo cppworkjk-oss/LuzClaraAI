@@ -74,6 +74,16 @@ La key solo vive en el servidor. El navegador nunca la ve.
 
 `vercel.json` sube el tiempo máximo de las funciones a 120 s, porque leer una foto con el modelo más capaz puede tardar entre 10 y 30 s, y más si pasa por una pasarela. Si quieres respuestas más rápidas para la demo, cambia `CLAUDE_MODEL` a `claude-sonnet-5-5` o `claude-haiku-5-5` (más baratos, algo menos precisos con fotos difíciles).
 
+## Publicarlo en Netlify
+
+`netlify.toml` ya le dice a Netlify que construya con `npm run build` y publique `dist`. Si Netlify sirve `/src/main.jsx` y la página sale en blanco, es porque publicó la carpeta del proyecto sin construirla.
+
+1. Sube el proyecto a GitHub (sin `.env`) e impórtalo en Netlify con **Add new project > Import an existing project**. Netlify lee `netlify.toml` solo. No arrastres la carpeta a Netlify Drop: así no se construye ni se publican las funciones.
+2. En **Project configuration > Environment variables** agrega `ANTHROPIC_API_KEY` y `LUZCLARA_ANTHROPIC_BASE_URL`, con el alcance **Functions** marcado (también vale para Edge Functions).
+3. Vuelve a desplegar (**Deploys > Trigger deploy**). Las variables solo se aplican en un despliegue nuevo.
+
+En Netlify, las rutas `/api/...` las atiende una Edge Function (`netlify/edge-functions/api.js`) con la misma lógica que Vercel (`api/_lib/nucleo.js`). Una función normal de Netlify se corta a los ~30 s aunque responda en streaming, y la IA a veces tarda más. La Edge Function responde al instante, envía espacios mientras la IA trabaja y el JSON al final.
+
 ## Guion para el DemoDay
 
 1. **Inicio y carga.** Crea una cuenta en la portada (o pulsa «Probar sin cuenta») y pulsa «Luz de taller con pico». El medidor de la portada gira hasta 412 kWh y aparecen los datos editables. Pulsa «Seguir con mis aparatos». Cambia un número para mostrar que se puede corregir.
@@ -98,6 +108,8 @@ src/
   lib/image.js       reduce la foto en el navegador antes de enviarla
   lib/cuenta.js      cuentas locales y recibos guardados (localStorage)
   components/        las 3 pantallas, el medidor y los gráficos
+netlify/edge-functions/api.js  las mismas 4 funciones para Netlify
+api/_lib/nucleo.js   tareas, validación y JSON, compartidos por Vercel y Netlify
 docs/PROMPTS.md      explicación de cada prompt
 ```
 
