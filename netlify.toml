@@ -1,0 +1,10 @@
+# Netlify: construye con Vite y publica dist (no los archivos fuente).
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Las funciones de /api viven en api/ (mismo código que Vercel) y se exponen
+# en Netlify desde netlify/functions, cada una con su ruta /api/<nombre>.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
