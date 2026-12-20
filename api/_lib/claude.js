@@ -8,8 +8,10 @@ const BASE_URL = (process.env.LUZCLARA_ANTHROPIC_BASE_URL || process.env.ANTHROP
 // Tope de espera hasta que la IA empiece a responder, por intento.
 const TIEMPO_LIMITE = Number(process.env.LUZCLARA_TIEMPO_LIMITE_MS) || 55_000;
 // Tope total de la llamada, con la respuesta en curso incluida. Debe quedar por debajo
-// del tiempo máximo de la función en vercel.json (120 s).
-const TIEMPO_TOTAL = Number(process.env.LUZCLARA_TIEMPO_TOTAL_MS) || 110_000;
+// del tiempo máximo de la función: 120 s en Vercel (vercel.json) y 60 s en Netlify, donde la
+// respuesta va en streaming (ver api/_lib/netlify.js); se deja margen para enviar el JSON.
+const EN_NETLIFY = () => typeof globalThis.Netlify !== "undefined" || process.env.NETLIFY === "true";
+const tiempoTotal = () => Math.min(Number(process.env.LUZCLARA_TIEMPO_TOTAL_MS) || 110_000, EN_NETLIFY() ? 50_000 : Infinity);
 // Con pasarela, el esquema también va escrito en el prompt y el JSON se valida en código,
 // porque algunas pasarelas ignoran las salidas estructuradas.
 const MODO_COMPATIBLE = !!BASE_URL || process.env.LUZCLARA_MODO_COMPATIBLE === "true";
@@ -38,6 +40,7 @@ export async function askClaudeJSON({ system, content, schema, effort = "medium"
   const anthropic = getClient();
   const inicio = Date.now();
   const sistema = MODO_COMPATIBLE ? `${system}\n\n${instruccionJSON(schema)}` : system;
+  const TIEMPO_TOTAL = tiempoTotal();
   const corte = new AbortController();
   const reloj = setTimeout(() => corte.abort(), TIEMPO_TOTAL);
 
